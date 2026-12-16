@@ -52,10 +52,10 @@ python3 main.py show 1234
 (needs `cli-tools-kit`). The index is in `~/.local/share/docs-kit/`, or
 `$DOCS_KIT_HOME`.
 
+The repository contains no documentation text. The pages belong to their providers;
+you download your own copy.
+
 ## Related
 
 [Claude's Constitution](https://www.anthropic.com/constitution): Anthropic's description of
 the values and behaviour Claude should have. docs-kit links it and does not index it.
-
-The repository contains no documentation text. The pages belong to their providers;
-you download your own copy.
