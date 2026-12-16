@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -66,3 +67,26 @@ def test_sync_follows_an_index_of_markdown_pages(tmp_path, monkeypatch):
     db = core.connect()
     assert core.sync(db, "meta") == "1 pages indexed"
     assert core.search(db, "prefixes")[0]["url"] == base + "/docs/caching.md"
+
+
+def test_fetch_pages_limits(monkeypatch):
+    links = [(f"t{i}", f"https://h/{i}.md") for i in range(20)]
+
+    def fake(codes):
+        def fetch(url, etag):
+            n = int(url.rsplit("/", 1)[1][:-3])
+            if n in codes:
+                raise urllib.error.HTTPError(url, codes[n], "x", None, None)
+            return "body", None
+        return fetch
+
+    monkeypatch.setattr(core, "fetch", fake({0: 404, 1: 404}))
+    assert len(core.fetch_pages(links)) == 18
+    for codes, error in (({0: 404, 1: 404, 2: 404}, ValueError), ({5: 500}, urllib.error.HTTPError)):
+        monkeypatch.setattr(core, "fetch", fake(codes))
+        with pytest.raises(error):
+            core.fetch_pages(links)
+    monkeypatch.setattr(core, "fetch", fake({}))
+    monkeypatch.setattr(core, "MAX_BYTES", 50)
+    with pytest.raises(ValueError):
+        core.fetch_pages(links)

@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
         for name in args.source or core.SOURCES:
             try:
                 print(f"{name}: {core.sync(db, name, args.force)}")
-            except (OSError, ValueError) as e:
+            except (OSError, ValueError, core.sqlite3.Error) as e:
                 failed += 1
                 print(f"{name}: failed: {e}", file=sys.stderr)
         return 1 if failed else 0

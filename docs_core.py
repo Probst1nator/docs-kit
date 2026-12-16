@@ -155,7 +155,8 @@ def index_links(text: str, url: str) -> list[tuple[str, str]]:
 
 
 def fetch_pages(links: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
-    """Download every linked page; a page that is gone is left out, any other failure raises."""
+    """Download every linked page. A few pages may be gone (404); any other failure, too many
+    missing pages or more than MAX_BYTES in all raises, so the old copy stays."""
     def one(link):
         title, url = link
         try:
@@ -165,8 +166,21 @@ def fetch_pages(links: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
                 return None
             raise
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return [page for page in pool.map(one, links) if page]
+    pages, size = [], 0
+    pool = ThreadPoolExecutor(max_workers=4)
+    try:
+        for page in pool.map(one, links):
+            if page:
+                size += len(page[2])
+                if size > MAX_BYTES:
+                    raise ValueError(f"the pages are larger than {MAX_BYTES // (1024 * 1024)} MB in all")
+                pages.append(page)
+    finally:
+        pool.shutdown(cancel_futures=True)
+    missing = len(links) - len(pages)
+    if missing > len(links) // 10:
+        raise ValueError(f"{missing} of {len(links)} linked pages are missing")
+    return pages
 
 
 def index(db: sqlite3.Connection, name: str, pages: list[tuple[str, str, str]], etag: str | None) -> int:
