@@ -1,13 +1,13 @@
 """Download, split, index and search provider docs."""
 from __future__ import annotations
 
-import gzip
 import os
 import re
 import sqlite3
 import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 
 SOURCES = {
@@ -102,6 +102,22 @@ def split_sections(body: str, limit: int = 4000) -> list[tuple[str, str]]:
     return out
 
 
+def read_capped(stream, gzipped: bool, limit: int = MAX_BYTES) -> bytes:
+    """Read a response, unpacking gzip on the way; the limit counts unpacked bytes."""
+    unpack = zlib.decompressobj(16 + zlib.MAX_WBITS) if gzipped else None
+    out = bytearray()
+    while chunk := stream.read(64 * 1024):
+        try:
+            out += unpack.decompress(chunk, limit + 1 - len(out)) if unpack else chunk
+        except zlib.error as e:
+            raise ValueError(f"damaged gzip data: {e}") from e
+        if len(out) > limit:
+            raise ValueError(f"file is larger than {limit // (1024 * 1024)} MB")
+    if unpack and not unpack.eof:
+        raise ValueError("download is incomplete")
+    return bytes(out)
+
+
 def fetch(url: str, etag: str | None) -> tuple[str | None, str | None]:
     """Return (text, etag); text is None when the server says the file is unchanged."""
     headers = {"User-Agent": "docs-kit", "Accept-Encoding": "gzip"}
@@ -109,11 +125,7 @@ def fetch(url: str, etag: str | None) -> tuple[str | None, str | None]:
         headers["If-None-Match"] = etag
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r:
-            data = r.read(MAX_BYTES + 1)
-            if r.headers.get("Content-Encoding") == "gzip":
-                data = gzip.decompress(data)
-            if len(data) > MAX_BYTES:
-                raise ValueError("file is larger than 100 MB")
+            data = read_capped(r, r.headers.get("Content-Encoding") == "gzip")
             return data.decode("utf-8", errors="replace"), r.headers.get("ETag")
     except urllib.error.HTTPError as e:
         if e.code == 304:

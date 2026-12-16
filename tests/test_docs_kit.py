@@ -1,7 +1,11 @@
+import gzip
+import io
 import json
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -27,6 +31,16 @@ def test_index_search_show(tmp_path, monkeypatch):
     assert len(hits) == 1 and hits[0]["heading"] == "TTL"
     assert "five minutes" in core.show(db, hits[0]["id"])
     assert core.search(db, 'ttl "unbalanced') and not core.search(db, "!!!")
+
+
+def test_read_capped():
+    packed = gzip.compress(b"a" * 1000)
+    assert core.read_capped(io.BytesIO(packed), True, 1000) == b"a" * 1000
+    for data in (packed[:-5], b"not gzip"):
+        with pytest.raises(ValueError):
+            core.read_capped(io.BytesIO(data), True, 1000)
+    with pytest.raises(ValueError):
+        core.read_capped(io.BytesIO(packed), True, 999)
 
 
 def test_advertise():
