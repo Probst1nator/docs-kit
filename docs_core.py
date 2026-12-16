@@ -120,6 +120,18 @@ def split_sections(body: str, limit: int = 4000) -> list[tuple[str, str]]:
     return out
 
 
+def split_document(text: str, title: str, url: str) -> list[tuple[str, str, str]]:
+    """One page per top-level `# ` heading, so that `show` prints a chapter, not the whole document."""
+    parts: list[tuple[str, list[str]]] = [(title, [])]
+    for line, code in _prose_lines(text):
+        if line.startswith("# ") and not code:
+            heading = re.sub(r"\s*\{#[^}]*\}$", "", line[2:]).strip()
+            parts.append((f"{title}: {heading}", [line]))
+        else:
+            parts[-1][1].append(line)
+    return [(name, url, body) for name, lines in parts if (body := "\n".join(lines).strip())]
+
+
 def read_capped(stream, gzipped: bool, limit: int = MAX_BYTES) -> bytes:
     """Read a response, unpacking gzip on the way; the limit counts unpacked bytes."""
     unpack = zlib.decompressobj(16 + zlib.MAX_WBITS) if gzipped else None
@@ -220,7 +232,7 @@ def sync(db: sqlite3.Connection, name: str, force: bool = False) -> str:
             _stamp(db, name, etag)
         return "unchanged"
     if name in DOCUMENTS:
-        pages = [(*DOCUMENTS[name], text.strip())] if text.strip() else []
+        pages = split_document(text, *DOCUMENTS[name])
     elif listing:
         pages = fetch_pages(index_links(text, url))
     else:

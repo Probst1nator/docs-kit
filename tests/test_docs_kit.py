@@ -92,11 +92,11 @@ def test_fetch_pages_limits(monkeypatch):
         core.fetch_pages(links)
 
 
-def test_sync_keeps_a_single_document_whole(tmp_path, monkeypatch):
+def test_sync_splits_a_document_into_chapters(tmp_path, monkeypatch):
     monkeypatch.setenv("DOCS_KIT_HOME", str(tmp_path))
     monkeypatch.setattr(core, "fetch", lambda url, etag: ("# Values\nBe honest.\n\n# Safety\nStay correctable.\n", "e1"))
     db = core.connect()
-    assert core.sync(db, "claude-constitution") == "1 pages indexed"
+    assert core.sync(db, "claude-constitution") == "2 pages indexed"
     hit = core.search(db, "correctable")[0]
     assert (hit["title"], hit["heading"], hit["url"]) == (
-        "Claude's Constitution", "Safety", "https://www.anthropic.com/constitution")
+        "Claude's Constitution: Safety", "Safety", "https://www.anthropic.com/constitution")

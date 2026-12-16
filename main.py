@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if failed else 0
     if args.cmd == "sources":
         for row in core.status(db):
-            print("{source:12} {pages:>6} pages  synced {synced:17} {url}".format(**row))
+            print("{source:20} {pages:>6} pages  synced {synced:17} {url}".format(**row))
         return 0
     if args.cmd == "search":
         if args.source and args.source not in core.SOURCES:
