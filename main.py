@@ -26,7 +26,7 @@ METADATA = {
     "domain": "ai-docs",
     "desktop_file": "docs-kit.desktop",
     "icon": "accessories-dictionary",
-    "desc": "Offline full-text search over the official docs of Anthropic, OpenAI, Google, OpenRouter, Mistral, xAI, Meta and other AI providers.",
+    "desc": "Offline full-text search over the official docs of Anthropic, OpenAI, Google, Meta, Mistral, xAI, OpenRouter and other AI providers.",
     "terminal": True,
     "args": [],
     "tags": ["CLI"],
@@ -36,7 +36,7 @@ METADATA = {
 
 SKILL_MD = """---
 name: docs-kit
-description: Search a local copy of the official docs of the Claude API/platform, Claude Code, the Model Context Protocol, OpenAI, Google (Gemini API, ADK), OpenRouter, Mistral, xAI, Groq, Together AI, Ollama and Meta, and print whole pages. Use for "what do the docs say about X", "look up the price/limit/parameter of X", "was sagt die Doku zu X". NOT for documentation of other libraries.
+description: Search a local copy of the official docs of the Claude API/platform, Claude Code, OpenAI, Google (Gemini API, ADK), Meta, Mistral, xAI, OpenRouter, Together AI, Groq, Ollama and the Model Context Protocol, and print whole pages. Use for "what do the docs say about X", "look up the price/limit/parameter of X", "was sagt die Doku zu X". NOT for documentation of other libraries.
 ---
 
 # docs-kit

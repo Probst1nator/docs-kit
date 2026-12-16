@@ -9,21 +9,23 @@ dependencies beyond Python 3.9+ with FTS5.
 
 ## Sources
 
+Model providers first, then hosting and routing services, then the protocol.
+
 | Source | Documentation | File |
 |---|---|---|
 | `claude-api` | Anthropic: Claude API | https://platform.claude.com/llms-full.txt |
 | `claude-code` | Anthropic: Claude Code | https://code.claude.com/docs/llms-full.txt |
-| `mcp` | Model Context Protocol | https://modelcontextprotocol.io/llms-full.txt |
 | `openai` | OpenAI | https://developers.openai.com/llms-full.txt |
 | `gemini` | Google: Gemini API and AI Studio | https://ai.google.dev/gemini-api/docs/llms-full.txt |
 | `google-adk` | Google: Agent Development Kit | https://adk.dev/llms-full.txt |
-| `openrouter` | OpenRouter | https://openrouter.ai/docs/llms-full.txt |
+| `meta` | Meta: Model API, Muse and open-weight models | https://dev.meta.ai/llms.txt |
 | `mistral` | Mistral | https://docs.mistral.ai/llms-full.txt |
 | `xai` | xAI (Grok) | https://docs.x.ai/llms-full.txt |
-| `groq` | Groq | https://console.groq.com/llms-full.txt |
+| `openrouter` | OpenRouter | https://openrouter.ai/docs/llms-full.txt |
 | `together` | Together AI | https://docs.together.ai/llms-full.txt |
+| `groq` | Groq | https://console.groq.com/llms-full.txt |
 | `ollama` | Ollama | https://docs.ollama.com/llms-full.txt |
-| `meta` | Meta: Model API, Muse and open-weight models | https://dev.meta.ai/llms.txt |
+| `mcp` | Model Context Protocol | https://modelcontextprotocol.io/llms-full.txt |
 
 `meta` publishes no full-text file, so `sync` downloads the Markdown pages its index links.
 
