@@ -33,6 +33,13 @@ def test_index_search_show(tmp_path, monkeypatch):
     assert core.search(db, 'ttl "unbalanced') and not core.search(db, "!!!")
 
 
+def test_split_sections():
+    body = "intro\n## A\n```\n## not a heading\n```\n## B\n" + "x" * 50 + "\n" + "y" * 50
+    pieces = core.split_sections(body, limit=40)
+    assert [h for h, _ in pieces] == ["", "A", "B", "B"]
+    assert "## not a heading" in pieces[1][1]
+
+
 def test_read_capped():
     packed = gzip.compress(b"a" * 1000)
     assert core.read_capped(io.BytesIO(packed), True, 1000) == b"a" * 1000
