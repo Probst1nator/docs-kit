@@ -1,0 +1,35 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import docs_core as core  # noqa: E402
+
+FRONT = "intro\n\n---\ntitle: Caching\nurl: https://x/c\n---\n\n## TTL\nfive minutes\n\n---\ntitle: Tools\nurl: https://x/t\n---\nuse tools\n"
+SOURCED = "# Hooks\nSource: https://x/h\n\n```bash\n# a comment\n```\n# Skills\nSource: https://x/s\nbody\n"
+PLAIN = "# One\ntext\n```py\n# not a page\n```\n# Two\nmore\n"
+
+
+def test_three_layouts():
+    assert [p[:2] for p in core.split_pages(FRONT)] == [("Caching", "https://x/c"), ("Tools", "https://x/t")]
+    assert [p[0] for p in core.split_pages(SOURCED)] == ["Hooks", "Skills"]
+    assert [p[0] for p in core.split_pages(PLAIN)] == ["One", "Two"]
+
+
+def test_index_search_show(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCS_KIT_HOME", str(tmp_path))
+    db = core.connect()
+    core.index(db, "claude-api", FRONT, "e1")
+    core.index(db, "claude-api", FRONT, "e2")  # reindexing replaces, not appends
+    hits = core.search(db, "minute")
+    assert len(hits) == 1 and hits[0]["heading"] == "TTL"
+    assert "five minutes" in core.show(db, hits[0]["id"])
+    assert core.search(db, 'ttl "unbalanced') and not core.search(db, "!!!")
+
+
+def test_advertise():
+    out = subprocess.run([sys.executable, str(ROOT / "main.py"), "--advertise"],
+                         capture_output=True, text=True, check=True).stdout
+    assert json.loads(out)[0]["alias"] == "docs-kit"

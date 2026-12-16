@@ -1,0 +1,2 @@
+# Standard library only, except --install / --remove:
+cli-tools-kit>=1.0,<2

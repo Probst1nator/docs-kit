@@ -1,0 +1,185 @@
+"""Download, split, index and search provider docs."""
+from __future__ import annotations
+
+import gzip
+import os
+import re
+import sqlite3
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+SOURCES = {
+    "claude-api": "https://platform.claude.com/llms-full.txt",
+    "claude-code": "https://code.claude.com/docs/llms-full.txt",
+    "mcp": "https://modelcontextprotocol.io/llms-full.txt",
+    "openai": "https://developers.openai.com/llms-full.txt",
+}
+MAX_BYTES = 100 * 1024 * 1024
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+
+
+def data_dir() -> Path:
+    base = os.environ.get("DOCS_KIT_HOME")
+    return Path(base) if base else Path.home() / ".local" / "share" / "docs-kit"
+
+
+def connect() -> sqlite3.Connection:
+    data_dir().mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(data_dir() / "index.db")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS source(name TEXT PRIMARY KEY, etag TEXT, synced TEXT);
+        CREATE TABLE IF NOT EXISTS page(id INTEGER PRIMARY KEY, source TEXT, title TEXT, url TEXT, body TEXT);
+        CREATE VIRTUAL TABLE IF NOT EXISTS section USING fts5(
+            title, heading, body, page UNINDEXED, source UNINDEXED, tokenize='porter unicode61');
+    """)
+    return db
+
+
+def _prose_lines(text: str):
+    """Yield (line, inside_code_block)."""
+    fence = ""
+    for line in text.split("\n"):
+        m = FENCE.match(line)
+        if m and not fence:
+            fence = m.group(1)
+            yield line, True
+        elif m and m.group(1).startswith(fence) and line.strip() == m.group(1):
+            fence = ""
+            yield line, True
+        else:
+            yield line, bool(fence)
+
+
+def split_pages(text: str) -> list[tuple[str, str, str]]:
+    """Return (title, url, body) per page. Knows the three layouts the sources use:
+    front matter with `url:`, `# Title` followed by `Source: URL`, or plain `# Title`."""
+    front = list(re.finditer(r"^---\ntitle: (.*)\nurl: (\S+)\n(?:.*\n)*?---\n", text, re.M))
+    if front:
+        ends = [m.start() for m in front[1:]] + [len(text)]
+        return [(m.group(1).strip().strip("\"'"), m.group(2), text[m.end():end].strip())
+                for m, end in zip(front, ends)]
+    lines = text.split("\n")
+    has_source = re.search(r"^# .*\nSource: http", text, re.M) is not None
+    starts = []
+    for i, (line, code) in enumerate(_prose_lines(text)):
+        # A `Source:` line marks a real page even if an earlier fence was left open.
+        sourced = i + 1 < len(lines) and lines[i + 1].startswith("Source: http")
+        if line.startswith("# ") and (sourced if has_source else not code):
+            starts.append(i)
+    pages = []
+    for i, end in zip(starts, starts[1:] + [len(lines)]):
+        body = lines[i + 1:end]
+        url = ""
+        if body and body[0].startswith("Source: "):
+            url, body = body[0][8:].strip(), body[1:]
+        pages.append((lines[i][2:].strip(), url, "\n".join(body).strip()))
+    return pages
+
+
+def split_sections(body: str, limit: int = 4000) -> list[tuple[str, str]]:
+    """Return (heading, text) pieces: cut at ##/### headings, and again when too long."""
+    out: list[tuple[str, str]] = []
+    heading, buf, size = "", [], 0
+
+    def flush():
+        text = "\n".join(buf).strip()
+        if text:
+            out.append((heading, text))
+        buf.clear()
+
+    for line, code in _prose_lines(body):
+        m = None if code else re.match(r"#{2,4} +(.*)", line.strip())
+        if m or size > limit:
+            flush()
+            size = 0
+            if m:
+                heading = m.group(1).strip()
+        buf.append(line)
+        size += len(line) + 1
+    flush()
+    return out
+
+
+def fetch(url: str, etag: str | None) -> tuple[str | None, str | None]:
+    """Return (text, etag); text is None when the server says the file is unchanged."""
+    headers = {"User-Agent": "docs-kit", "Accept-Encoding": "gzip"}
+    if etag:
+        headers["If-None-Match"] = etag
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r:
+            data = r.read(MAX_BYTES + 1)
+            if r.headers.get("Content-Encoding") == "gzip":
+                data = gzip.decompress(data)
+            if len(data) > MAX_BYTES:
+                raise ValueError("file is larger than 100 MB")
+            return data.decode("utf-8", errors="replace"), r.headers.get("ETag")
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            return None, etag
+        raise
+
+
+def index(db: sqlite3.Connection, name: str, text: str, etag: str | None) -> int:
+    pages = split_pages(text)
+    if not pages:
+        raise ValueError("no pages found, the file layout may have changed")
+    with db:  # one transaction: a failed sync keeps the old copy
+        db.execute("DELETE FROM section WHERE source=?", (name,))
+        db.execute("DELETE FROM page WHERE source=?", (name,))
+        for title, url, body in pages:
+            pid = db.execute("INSERT INTO page(source,title,url,body) VALUES(?,?,?,?)",
+                             (name, title, url, body)).lastrowid
+            db.executemany("INSERT INTO section(title,heading,body,page,source) VALUES(?,?,?,?,?)",
+                           [(title, h, t, pid, name) for h, t in split_sections(body)])
+        _stamp(db, name, etag)
+    return len(pages)
+
+
+def _stamp(db: sqlite3.Connection, name: str, etag: str | None) -> None:
+    db.execute("INSERT OR REPLACE INTO source VALUES(?,?,?)",
+               (name, etag, time.strftime("%Y-%m-%d %H:%M")))
+
+
+def sync(db: sqlite3.Connection, name: str, force: bool = False) -> str:
+    row = db.execute("SELECT etag FROM source WHERE name=?", (name,)).fetchone()
+    text, etag = fetch(SOURCES[name], None if force or not row else row[0])
+    if text is None:
+        with db:
+            _stamp(db, name, etag)
+        return "unchanged"
+    return f"{index(db, name, text, etag)} pages indexed"
+
+
+def search(db: sqlite3.Connection, query: str, source: str | None = None, n: int = 8) -> list[dict]:
+    words = re.findall(r"\w+", query)
+    if not words or n < 1:
+        return []
+    sql = ("SELECT section.rowid, section.source, section.title, section.heading, page.url,"
+           " snippet(section, 2, '', '', ' … ', 32) FROM section JOIN page ON page.id = section.page"
+           " WHERE section MATCH ?" + (" AND section.source = ?" if source else "") +
+           " ORDER BY bm25(section, 8.0, 4.0, 1.0) LIMIT ?")
+    rows: list = []
+    for joiner in (" AND ", " OR "):  # all words first; any word if that finds nothing
+        match = joiner.join(f'"{w}"' for w in words)
+        rows = db.execute(sql, [match, *([source] if source else []), n]).fetchall()
+        if rows:
+            break
+    return [{"id": r[0], "source": r[1], "title": r[2], "heading": r[3], "url": r[4],
+             "snippet": " ".join(r[5].split())} for r in rows]
+
+
+def show(db: sqlite3.Connection, section_id: int) -> str | None:
+    row = db.execute("SELECT page.title, page.url, page.body FROM section JOIN page ON page.id = section.page"
+                     " WHERE section.rowid=?", (section_id,)).fetchone()
+    return None if row is None else f"# {row[0]}\n{row[1]}\n\n{row[2]}"
+
+
+def status(db: sqlite3.Connection) -> list[dict]:
+    out = []
+    for name, url in SOURCES.items():
+        row = db.execute("SELECT synced FROM source WHERE name=?", (name,)).fetchone()
+        pages = db.execute("SELECT count(*) FROM page WHERE source=?", (name,)).fetchone()[0]
+        out.append({"source": name, "url": url, "pages": pages, "synced": row[0] if row else "never"})
+    return out
