@@ -25,8 +25,8 @@ def test_three_layouts():
 def test_index_search_show(tmp_path, monkeypatch):
     monkeypatch.setenv("DOCS_KIT_HOME", str(tmp_path))
     db = core.connect()
-    core.index(db, "claude-api", FRONT, "e1")
-    core.index(db, "claude-api", FRONT, "e2")  # reindexing replaces, not appends
+    core.index(db, "claude-api", core.split_pages(FRONT), "e1")
+    core.index(db, "claude-api", core.split_pages(FRONT), "e2")  # reindexing replaces, not appends
     hits = core.search(db, "minute")
     assert len(hits) == 1 and hits[0]["heading"] == "TTL"
     assert "five minutes" in core.show(db, hits[0]["id"])
@@ -54,3 +54,15 @@ def test_advertise():
     out = subprocess.run([sys.executable, str(ROOT / "main.py"), "--advertise"],
                          capture_output=True, text=True, check=True).stdout
     assert json.loads(out)[0]["alias"] == "docs-kit"
+
+
+def test_sync_follows_an_index_of_markdown_pages(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCS_KIT_HOME", str(tmp_path))
+    base = "https://dev.meta.ai"
+    files = {base + "/llms.txt": f"- [Caching]({base}/docs/caching.md): x\n- [Other](https://evil.example/a.md)\n"
+                                 f"- [Site]({base}/docs)\n",
+             base + "/docs/caching.md": "# Caching\n\nPrefixes are cached."}
+    monkeypatch.setattr(core, "fetch", lambda url, etag: (files[url], None))  # any other URL fails
+    db = core.connect()
+    assert core.sync(db, "meta") == "1 pages indexed"
+    assert core.search(db, "prefixes")[0]["url"] == base + "/docs/caching.md"

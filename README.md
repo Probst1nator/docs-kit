@@ -3,7 +3,7 @@
 Offline search over the official documentation of AI providers, for people and for
 coding agents.
 
-It downloads the `llms-full.txt` of each source below, splits it into pages and sections and
+It downloads the text files of each source below, splits it into pages and sections and
 indexes them with SQLite FTS5 (BM25 ranking). No API key, no embeddings, no
 dependencies beyond Python 3.9+ with FTS5.
 
@@ -23,10 +23,13 @@ dependencies beyond Python 3.9+ with FTS5.
 | `groq` | Groq | https://console.groq.com/llms-full.txt |
 | `together` | Together AI | https://docs.together.ai/llms-full.txt |
 | `ollama` | Ollama | https://docs.ollama.com/llms-full.txt |
+| `meta` | Meta: Model API, Muse and open-weight models | https://dev.meta.ai/llms.txt |
+
+`meta` publishes no full-text file, so `sync` downloads the Markdown pages its index links.
 
 Not included, because no full-text file was found on 2026-12-16: Microsoft Learn and
-Azure, Meta (Llama), DeepSeek and Cohere. Microsoft and Cohere publish only an
-`llms.txt` index.
+Azure, DeepSeek and Cohere. Microsoft and Cohere publish `llms.txt` indexes that docs-kit
+does not follow yet.
 
 A full sync takes about 450 MB of disk. `sync claude-api gemini` downloads only those.
 

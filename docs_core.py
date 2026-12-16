@@ -8,7 +8,9 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SOURCES = {
     "claude-api": "https://platform.claude.com/llms-full.txt",
@@ -23,6 +25,7 @@ SOURCES = {
     "groq": "https://console.groq.com/llms-full.txt",
     "together": "https://docs.together.ai/llms-full.txt",
     "ollama": "https://docs.ollama.com/llms-full.txt",
+    "meta": "https://dev.meta.ai/llms.txt",  # an index of Markdown pages, not the full text
 }
 MAX_BYTES = 100 * 1024 * 1024
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
@@ -141,8 +144,32 @@ def fetch(url: str, etag: str | None) -> tuple[str | None, str | None]:
         raise
 
 
-def index(db: sqlite3.Connection, name: str, text: str, etag: str | None) -> int:
-    pages = split_pages(text)
+def index_links(text: str, url: str) -> list[tuple[str, str]]:
+    """(title, url) of the Markdown pages an llms.txt index links on its own host."""
+    host = urlsplit(url).netloc
+    out: dict[str, str] = {}
+    for title, link in re.findall(r"\[([^\]]+)\]\((https://[^)\s]+\.md)\)", text):
+        if urlsplit(link).netloc == host:
+            out.setdefault(link, title)
+    return [(title, link) for link, title in out.items()]
+
+
+def fetch_pages(links: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
+    """Download every linked page; a page that is gone is left out, any other failure raises."""
+    def one(link):
+        title, url = link
+        try:
+            return title, url, fetch(url, None)[0].strip()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [page for page in pool.map(one, links) if page]
+
+
+def index(db: sqlite3.Connection, name: str, pages: list[tuple[str, str, str]], etag: str | None) -> int:
     if not pages:
         raise ValueError("no pages found, the file layout may have changed")
     with db:  # one transaction: a failed sync keeps the old copy
@@ -164,12 +191,15 @@ def _stamp(db: sqlite3.Connection, name: str, etag: str | None) -> None:
 
 def sync(db: sqlite3.Connection, name: str, force: bool = False) -> str:
     row = db.execute("SELECT etag FROM source WHERE name=?", (name,)).fetchone()
-    text, etag = fetch(SOURCES[name], None if force or not row else row[0])
+    url = SOURCES[name]
+    listing = url.endswith("/llms.txt")  # the index may stay the same while its pages change
+    text, etag = fetch(url, None if force or listing or not row else row[0])
     if text is None:
         with db:
             _stamp(db, name, etag)
         return "unchanged"
-    return f"{index(db, name, text, etag)} pages indexed"
+    pages = fetch_pages(index_links(text, url)) if listing else split_pages(text)
+    return f"{index(db, name, pages, etag)} pages indexed"
 
 
 def search(db: sqlite3.Connection, query: str, source: str | None = None, n: int = 8) -> list[dict]:
