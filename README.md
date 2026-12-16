@@ -1,11 +1,34 @@
 # docs-kit
 
-Offline search over the official documentation of the Claude API, Claude Code, the
-Model Context Protocol and OpenAI, for people and for coding agents.
+Offline search over the official documentation of AI providers, for people and for
+coding agents.
 
-It downloads each provider's `llms-full.txt`, splits it into pages and sections and
+It downloads the `llms-full.txt` of each source below, splits it into pages and sections and
 indexes them with SQLite FTS5 (BM25 ranking). No API key, no embeddings, no
 dependencies beyond Python 3.9+ with FTS5.
+
+## Sources
+
+| Source | Documentation | File |
+|---|---|---|
+| `claude-api` | Anthropic: Claude API | https://platform.claude.com/llms-full.txt |
+| `claude-code` | Anthropic: Claude Code | https://code.claude.com/docs/llms-full.txt |
+| `mcp` | Model Context Protocol | https://modelcontextprotocol.io/llms-full.txt |
+| `openai` | OpenAI | https://developers.openai.com/llms-full.txt |
+| `gemini` | Google: Gemini API and AI Studio | https://ai.google.dev/gemini-api/docs/llms-full.txt |
+| `google-adk` | Google: Agent Development Kit | https://adk.dev/llms-full.txt |
+| `openrouter` | OpenRouter | https://openrouter.ai/docs/llms-full.txt |
+| `mistral` | Mistral | https://docs.mistral.ai/llms-full.txt |
+| `xai` | xAI (Grok) | https://docs.x.ai/llms-full.txt |
+| `groq` | Groq | https://console.groq.com/llms-full.txt |
+| `together` | Together AI | https://docs.together.ai/llms-full.txt |
+| `ollama` | Ollama | https://docs.ollama.com/llms-full.txt |
+
+Not included, because no full-text file was found on 2026-12-16: Microsoft Learn and
+Azure, Meta (Llama), DeepSeek and Cohere. Microsoft and Cohere publish only an
+`llms.txt` index.
+
+A full sync takes about 450 MB of disk. `sync claude-api gemini` downloads only those.
 
 ```bash
 python3 main.py sync

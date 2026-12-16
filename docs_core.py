@@ -15,6 +15,14 @@ SOURCES = {
     "claude-code": "https://code.claude.com/docs/llms-full.txt",
     "mcp": "https://modelcontextprotocol.io/llms-full.txt",
     "openai": "https://developers.openai.com/llms-full.txt",
+    "gemini": "https://ai.google.dev/gemini-api/docs/llms-full.txt",
+    "google-adk": "https://adk.dev/llms-full.txt",
+    "openrouter": "https://openrouter.ai/docs/llms-full.txt",
+    "mistral": "https://docs.mistral.ai/llms-full.txt",
+    "xai": "https://docs.x.ai/llms-full.txt",
+    "groq": "https://console.groq.com/llms-full.txt",
+    "together": "https://docs.together.ai/llms-full.txt",
+    "ollama": "https://docs.ollama.com/llms-full.txt",
 }
 MAX_BYTES = 100 * 1024 * 1024
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
