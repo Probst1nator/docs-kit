@@ -26,6 +26,13 @@ SOURCES = {
     "groq": "https://console.groq.com/llms-full.txt",
     "ollama": "https://docs.ollama.com/llms-full.txt",
     "mcp": "https://modelcontextprotocol.io/llms-full.txt",
+    "claude-constitution": "https://raw.githubusercontent.com/anthropics/claude-constitution/main/20260120-constitution.md",
+    "openai-model-spec": "https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md",
+}
+# Sources that are one Markdown document: title and the page to read it on.
+DOCUMENTS = {
+    "claude-constitution": ("Claude's Constitution", "https://www.anthropic.com/constitution"),
+    "openai-model-spec": ("OpenAI Model Spec", "https://model-spec.openai.com/"),
 }
 MAX_BYTES = 100 * 1024 * 1024
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
@@ -90,7 +97,7 @@ def split_pages(text: str) -> list[tuple[str, str, str]]:
 
 
 def split_sections(body: str, limit: int = 4000) -> list[tuple[str, str]]:
-    """Return (heading, text) pieces: cut at ##/### headings, and again when too long."""
+    """Return (heading, text) pieces: cut at headings (# to ####), and again when too long."""
     out: list[tuple[str, str]] = []
     heading, buf, size = "", [], 0
 
@@ -101,7 +108,7 @@ def split_sections(body: str, limit: int = 4000) -> list[tuple[str, str]]:
         buf.clear()
 
     for line, code in _prose_lines(body):
-        m = None if code else re.match(r"#{2,4} +(.*)", line.strip())
+        m = None if code else re.match(r"#{1,4} +(.*)", line.strip())
         if m or size > limit:
             flush()
             size = 0
@@ -212,7 +219,12 @@ def sync(db: sqlite3.Connection, name: str, force: bool = False) -> str:
         with db:
             _stamp(db, name, etag)
         return "unchanged"
-    pages = fetch_pages(index_links(text, url)) if listing else split_pages(text)
+    if name in DOCUMENTS:
+        pages = [(*DOCUMENTS[name], text.strip())] if text.strip() else []
+    elif listing:
+        pages = fetch_pages(index_links(text, url))
+    else:
+        pages = split_pages(text)
     return f"{index(db, name, pages, etag)} pages indexed"
 
 

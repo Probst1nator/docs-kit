@@ -9,7 +9,8 @@ dependencies beyond Python 3.9+ with FTS5.
 
 ## Sources
 
-Model providers first, then hosting and routing services, then the protocol.
+Model providers first, then hosting and routing services, then the protocol, then
+the documents on how two models should behave.
 
 | Source | Documentation | File |
 |---|---|---|
@@ -26,6 +27,8 @@ Model providers first, then hosting and routing services, then the protocol.
 | `groq` | Groq | https://console.groq.com/llms-full.txt |
 | `ollama` | Ollama | https://docs.ollama.com/llms-full.txt |
 | `mcp` | Model Context Protocol | https://modelcontextprotocol.io/llms-full.txt |
+| `claude-constitution` | [Claude's Constitution](https://www.anthropic.com/constitution) | https://raw.githubusercontent.com/anthropics/claude-constitution/main/20260120-constitution.md |
+| `openai-model-spec` | [OpenAI Model Spec](https://model-spec.openai.com/) | https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md |
 
 `meta` publishes no full-text file, so `sync` downloads the Markdown pages its index links.
 
@@ -57,5 +60,11 @@ you download your own copy.
 
 ## Related
 
-[Claude's Constitution](https://www.anthropic.com/constitution): Anthropic's description of
-the values and behaviour Claude should have. docs-kit links it and does not index it.
+Privacy terms of providers, not indexed by docs-kit:
+
+- [Open Terms Archive, generative AI](https://github.com/OpenTermsArchive/genai-contrib-versions):
+  the versions of the terms of use and privacy policies of AI services over time.
+- [awesome-privacy](https://github.com/Lissy93/awesome-privacy): privacy-focused software
+  and services.
+- [github/site-policy](https://github.com/github/site-policy): GitHub's own policies and
+  their history.
