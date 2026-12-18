@@ -1,5 +1,11 @@
 # docs-kit
 
+[![cli-tools-kit compatible](https://raw.githubusercontent.com/Probst1nator/cli-tools-kit/main/assets/badge.svg)](https://github.com/Probst1nator/cli-tools-kit)
+
+Installs with [cli-tools-kit](https://github.com/Probst1nator/cli-tools-kit):
+`python3 main.py --install` adds the `docs-kit` command and its Claude Code skill,
+and any installer built on the kit lists it.
+
 Offline search over the official documentation of AI providers, for people and for
 coding agents.
 
