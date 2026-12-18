@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+import tarfile
 import urllib.error
 from pathlib import Path
 
@@ -100,3 +101,52 @@ def test_sync_splits_a_document_into_chapters(tmp_path, monkeypatch):
     hit = core.search(db, "correctable")[0]
     assert (hit["title"], hit["heading"], hit["url"]) == (
         "Claude's Constitution: Safety", "Safety", "https://www.anthropic.com/constitution")
+
+
+def tarball(files: dict) -> bytes:
+    """A GitHub-style tar.gz; a value of None makes a symlink."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, text in files.items():
+            info = tarfile.TarInfo(f"repo-main/{name}")
+            data = (text or "").encode()
+            if text is None:
+                info.type, info.linkname = tarfile.SYMTYPE, "../../secret.md"
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def test_sync_reads_the_markdown_files_of_a_repository(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCS_KIT_HOME", str(tmp_path))
+    policy = "Privacy Policy\n===\nWe keep chats.\n\nRetention\n---------\nThirty days.\n\n* a list item\n---\n"
+    data = tarball({"README.md": "About the archive", "Claude.ai/Privacy Policy.md": policy,
+                    "Claude.ai/Link.md": None, "Claude.ai/notes.txt": "not Markdown"})
+    asked = []
+
+    def download(url, etag):
+        asked.append(url)
+        return data, "e1"
+
+    monkeypatch.setattr(core, "download", download)
+    db = core.connect()
+    assert core.sync(db, "ai-terms") == "1 pages indexed"
+    repo = "OpenTermsArchive/genai-contrib-versions"
+    assert asked == [f"https://codeload.github.com/{repo}/tar.gz/refs/heads/main"]
+    hit = core.search(db, "chats")[0]
+    assert (hit["title"], hit["heading"], hit["url"]) == (
+        "Claude.ai: Privacy Policy", "Privacy Policy",
+        f"https://github.com/{repo}/blob/main/Claude.ai/Privacy%20Policy.md")
+    assert core.search(db, "thirty")[0]["heading"] == "Retention"
+    assert "* a list item\n---" in core.show(db, hit["id"])
+
+
+def test_repo_pages_front_matter_and_damage():
+    data = tarball({"Policies/terms/tos.md": "---\ntitle: GitHub Terms\nredirect_from:\n  - /tos\n---\n\n# Terms\nBe nice.\n",
+                    "Policies/terms/index.md": "---\ntitle: Terms\n---\n", "README.md": "x"})
+    repo = "https://github.com/github/site-policy"
+    assert core.repo_pages(data, repo, "main", "Policies/*/*.md") == [
+        ("GitHub Terms", f"{repo}/blob/main/Policies/terms/tos.md", "# Terms\nBe nice.")]
+    for damaged in (data[:-5], gzip.compress(b"not a tar file")):
+        with pytest.raises(ValueError):
+            core.repo_pages(damaged, repo, "main", "*.md")

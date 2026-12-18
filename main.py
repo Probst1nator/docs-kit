@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """docs-kit: search the official docs of AI providers offline.
 
-Downloads each provider's llms-full.txt (one Markdown file with all pages), indexes
-it by section in SQLite FTS5 and searches it with BM25 ranking.
+Downloads each provider's llms-full.txt (one Markdown file with all pages) or the
+Markdown files of a GitHub repository, indexes them by section in SQLite FTS5 and
+searches them with BM25 ranking.
 Standard library only, Python 3.9+; cli-tools-kit is needed for --install/--remove.
 
   docs-kit sync [SOURCE ...] [--force]     download and index (skips unchanged files)
@@ -26,7 +27,7 @@ METADATA = {
     "domain": "ai-docs",
     "desktop_file": "docs-kit.desktop",
     "icon": "accessories-dictionary",
-    "desc": "Offline full-text search over the official docs of Anthropic, OpenAI, Google, Meta, Mistral, xAI, OpenRouter and other AI providers.",
+    "desc": "Offline full-text search over the official docs of Anthropic, OpenAI, Google, Meta, Mistral, xAI, OpenRouter and other AI providers, and over the terms of use and privacy policies of AI services.",
     "terminal": True,
     "args": [],
     "tags": ["CLI"],
@@ -36,7 +37,7 @@ METADATA = {
 
 SKILL_MD = """---
 name: docs-kit
-description: Search a local copy of the official docs of the Claude API/platform, Claude Code, OpenAI, Google (Gemini API, ADK), Meta, Mistral, xAI, OpenRouter, Together AI, Groq, Ollama and the Model Context Protocol, plus Claude's Constitution and the OpenAI Model Spec, and print whole pages. Use for "what do the docs say about X", "look up the price/limit/parameter of X", "was sagt die Doku zu X". NOT for documentation of other libraries.
+description: Search a local copy of the official docs of the Claude API/platform, Claude Code, OpenAI, Google (Gemini API, ADK), Meta, Mistral, xAI, OpenRouter, Together AI, Groq, Ollama and the Model Context Protocol, plus Claude's Constitution, the OpenAI Model Spec, the terms of use and privacy policies of AI services (Open Terms Archive) and GitHub's site policies, and print whole pages. Use for "what do the docs say about X", "look up the price/limit/parameter of X", "what does the privacy policy of X say about training", "was sagt die Doku zu X". NOT for documentation of other libraries.
 ---
 
 # docs-kit

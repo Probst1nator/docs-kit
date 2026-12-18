@@ -1,16 +1,19 @@
 """Download, split, index and search provider docs."""
 from __future__ import annotations
 
+import fnmatch
+import io
 import os
 import re
 import sqlite3
+import tarfile
 import time
 import urllib.error
 import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from urllib.parse import urlsplit
+from pathlib import Path, PurePosixPath
+from urllib.parse import quote, urlsplit
 
 SOURCES = {
     "claude-api": "https://platform.claude.com/llms-full.txt",
@@ -28,14 +31,23 @@ SOURCES = {
     "mcp": "https://modelcontextprotocol.io/llms-full.txt",
     "claude-constitution": "https://raw.githubusercontent.com/anthropics/claude-constitution/main/20260120-constitution.md",
     "openai-model-spec": "https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md",
+    "ai-terms": "https://github.com/OpenTermsArchive/genai-contrib-versions",
+    "github-policies": "https://github.com/github/site-policy",
 }
 # Sources that are one Markdown document: title and the page to read it on.
 DOCUMENTS = {
     "claude-constitution": ("Claude's Constitution", "https://www.anthropic.com/constitution"),
     "openai-model-spec": ("OpenAI Model Spec", "https://model-spec.openai.com/"),
 }
+# Sources that are a GitHub repository of Markdown files: branch and the files to index.
+REPOS = {
+    "ai-terms": ("main", "*/*.md"),  # <service>/<document>.md
+    "github-policies": ("main", "Policies/*/*.md"),
+}
 MAX_BYTES = 100 * 1024 * 1024
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# A heading underlined with === or ---; a list item or quote above --- is not one.
+UNDERLINED = re.compile(r"^(?![#>|*+-] |\d+\. )(\S[^\n]*)\n(=+|-+)[ \t]*$", re.M)
 
 
 def data_dir() -> Path:
@@ -148,19 +160,54 @@ def read_capped(stream, gzipped: bool, limit: int = MAX_BYTES) -> bytes:
     return bytes(out)
 
 
-def fetch(url: str, etag: str | None) -> tuple[str | None, str | None]:
-    """Return (text, etag); text is None when the server says the file is unchanged."""
+def download(url: str, etag: str | None) -> tuple[bytes | None, str | None]:
+    """Return (data, etag); data is None when the server says the file is unchanged."""
     headers = {"User-Agent": "docs-kit", "Accept-Encoding": "gzip"}
     if etag:
         headers["If-None-Match"] = etag
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r:
-            data = read_capped(r, r.headers.get("Content-Encoding") == "gzip")
-            return data.decode("utf-8", errors="replace"), r.headers.get("ETag")
+            return read_capped(r, r.headers.get("Content-Encoding") == "gzip"), r.headers.get("ETag")
     except urllib.error.HTTPError as e:
         if e.code == 304:
             return None, etag
         raise
+
+
+def fetch(url: str, etag: str | None) -> tuple[str | None, str | None]:
+    """Return (text, etag); text is None when the server says the file is unchanged."""
+    data, etag = download(url, etag)
+    return None if data is None else data.decode("utf-8", errors="replace"), etag
+
+
+def tarball_url(repo: str, branch: str) -> str:
+    return repo.replace("https://github.com/", "https://codeload.github.com/", 1) + f"/tar.gz/refs/heads/{branch}"
+
+
+def repo_pages(data: bytes, repo: str, branch: str, pattern: str) -> list[tuple[str, str, str]]:
+    """(title, url, body) per file of a GitHub tarball whose path matches pattern.
+    The tarball is read in memory, nothing is unpacked to disk."""
+    try:
+        archive = tarfile.open(fileobj=io.BytesIO(read_capped(io.BytesIO(data), True)), mode="r:")
+        members = archive.getmembers()
+    except tarfile.TarError as e:
+        raise ValueError(f"damaged tar file: {e}") from e
+    pages = []
+    for member in members:
+        path = member.name.partition("/")[2]  # without the top folder <repo>-<branch>/
+        if not member.isreg() or not fnmatch.fnmatchcase(path, pattern):
+            continue
+        text = archive.extractfile(member).read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+        title = f"{PurePosixPath(path).parent.name}: {PurePosixPath(path).stem}"
+        front = re.match(r"---\n(.*?\n)---\n", text, re.S)
+        if front:
+            text = text[front.end():]
+            named = re.search(r"^title: *(.+)$", front.group(1), re.M)
+            title = named.group(1).strip().strip("\"'") if named else title
+        text = UNDERLINED.sub(lambda m: ("# " if m.group(2)[0] == "=" else "## ") + m.group(1), text)
+        if text.strip():
+            pages.append((title, f"{repo}/blob/{branch}/{quote(path)}", text.strip()))
+    return pages
 
 
 def index_links(text: str, url: str) -> list[tuple[str, str]]:
@@ -226,17 +273,25 @@ def sync(db: sqlite3.Connection, name: str, force: bool = False) -> str:
     row = db.execute("SELECT etag FROM source WHERE name=?", (name,)).fetchone()
     url = SOURCES[name]
     listing = url.endswith("/llms.txt")  # the index may stay the same while its pages change
-    text, etag = fetch(url, None if force or listing or not row else row[0])
-    if text is None:
+    etag = None if force or listing or not row else row[0]
+    if name in REPOS:
+        branch, pattern = REPOS[name]
+        data, etag = download(tarball_url(url, branch), etag)
+        pages = None if data is None else repo_pages(data, url, branch, pattern)
+    else:
+        text, etag = fetch(url, etag)
+        if text is None:
+            pages = None
+        elif name in DOCUMENTS:
+            pages = split_document(text, *DOCUMENTS[name])
+        elif listing:
+            pages = fetch_pages(index_links(text, url))
+        else:
+            pages = split_pages(text)
+    if pages is None:
         with db:
             _stamp(db, name, etag)
         return "unchanged"
-    if name in DOCUMENTS:
-        pages = split_document(text, *DOCUMENTS[name])
-    elif listing:
-        pages = fetch_pages(index_links(text, url))
-    else:
-        pages = split_pages(text)
     return f"{index(db, name, pages, etag)} pages indexed"
 
 

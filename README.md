@@ -10,7 +10,7 @@ dependencies beyond Python 3.9+ with FTS5.
 ## Sources
 
 Model providers first, then hosting and routing services, then the protocol, then
-the documents on how two models should behave.
+the documents on how two models should behave, then terms of use and privacy policies.
 
 | Source | Documentation | File |
 |---|---|---|
@@ -29,8 +29,14 @@ the documents on how two models should behave.
 | `mcp` | Model Context Protocol | https://modelcontextprotocol.io/llms-full.txt |
 | `claude-constitution` | [Claude's Constitution](https://www.anthropic.com/constitution) | https://raw.githubusercontent.com/anthropics/claude-constitution/main/20260120-constitution.md |
 | `openai-model-spec` | [OpenAI Model Spec](https://model-spec.openai.com/) | https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md |
+| `ai-terms` | [Open Terms Archive](https://opentermsarchive.org/): terms of use and privacy policies of AI services | https://github.com/OpenTermsArchive/genai-contrib-versions |
+| `github-policies` | GitHub: terms of service, privacy statement and other site policies | https://github.com/github/site-policy |
 
 `meta` publishes no full-text file, so `sync` downloads the Markdown pages its index links.
+
+`ai-terms` and `github-policies` are GitHub repositories. `sync` downloads each as one
+archive and indexes its Markdown files. docs-kit keeps only the current text. Earlier
+versions are in each repository's history.
 
 Not included, because no full-text file was found on 2026-12-16: Microsoft Learn and
 Azure, DeepSeek and Cohere. Microsoft and Cohere publish `llms.txt` indexes that docs-kit
@@ -57,14 +63,3 @@ python3 main.py show 1234
 
 The repository contains no documentation text. The pages belong to their providers;
 you download your own copy.
-
-## Related
-
-Privacy terms of providers, not indexed by docs-kit:
-
-- [Open Terms Archive, generative AI](https://github.com/OpenTermsArchive/genai-contrib-versions):
-  the versions of the terms of use and privacy policies of AI services over time.
-- [awesome-privacy](https://github.com/Lissy93/awesome-privacy): privacy-focused software
-  and services.
-- [github/site-policy](https://github.com/github/site-policy): GitHub's own policies and
-  their history.
